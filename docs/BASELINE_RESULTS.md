@@ -258,7 +258,9 @@ No performance numbers are inferred from these facts.
   one call and storing the observed kernel names plus a heuristic label;
 - records skipped/OOM/error workloads with a reason instead of dropping them;
 - writes unique CSV and JSON files (`schema_version`, `run_id`, metadata,
-  methodology, rows) and never overwrites an existing run.
+  methodology, rows) and never overwrites an existing run;
+- repeats run-level metadata (`run_id`, commit, GPU/CC/driver, CUDA, PyTorch,
+  Python) in every CSV row so a sliced row stays self-describing.
 
 ### Workload presets
 

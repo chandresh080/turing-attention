@@ -296,12 +296,27 @@ ncu --set full \
     --kernel-name regex:flash_attention_forward \
     --launch-count 1 \
     -o benchmarks/results/turing_d64_ncu \
-    python benchmarks/benchmark_baseline.py --preset quick --iters 1
+    python benchmarks/benchmark_baseline.py --preset quick --warmup 1 --iters 1
 ```
 
 If `ncu` is missing or permissions block profiling, record that limitation in
 the results instead of guessing counters.  Do not infer measured values from
 source code.
+
+Metrics to collect for the active d=64 and d=128 kernels (Phase 2 preparation
+only; none are measured yet):
+
+- Tensor Core utilisation / pipe utilisation (`sm__pipe_tensor_cycles_active`).
+- Achieved occupancy and theoretical occupancy (block size 128, 40 KB dynamic
+  shared memory, register count per thread).
+- Registers per thread and shared memory per block (static resource report).
+- Global memory throughput and DRAM bandwidth utilisation.
+- Shared memory throughput and bank-conflict counters.
+- Warp execution efficiency / divergence.
+- Launch overhead and grid/block geometry.
+- Effective TFLOPS from the benchmark harness for cross-checking.
+- d=128 specifically: whether the duplicated PV work on warps 1 and 3 appears
+  as wasted tensor-pipe cycles.
 
 ---
 
