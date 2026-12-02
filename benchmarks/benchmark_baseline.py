@@ -357,7 +357,8 @@ def measure_timed(fn, warmup, iters):
     for _ in range(warmup):
         fn()
     torch.cuda.synchronize()
-    torch.cuda.empty_cache()
+    # Do not empty the caching allocator here: warmup has already paid the
+    # cudaMalloc cost and the timed loop should measure steady-state behaviour.
     torch.cuda.reset_peak_memory_stats()
     base_bytes = torch.cuda.memory_allocated()
 
@@ -404,7 +405,7 @@ def run_backend(name, fn, config, policy, reference, reference_name, caps, probe
         "warmup": policy.get("warmup"),
         "iters": policy.get("iters"),
         **config,
-        "flake": None,
+        "error_message": None,
         "peak_memory_mb": None,
         "peak_delta_mb": None,
         "allocated_before_mb": None,
@@ -489,10 +490,10 @@ def run_backend(name, fn, config, policy, reference, reference_name, caps, probe
         if "out of memory" in message:
             torch.cuda.empty_cache()
             row["status"] = "oom"
-            row["flake"] = str(exc)
+            row["error_message"] = str(exc)
             return row
         row["status"] = "error"
-        row["flake"] = f"{type(exc).__name__}: {exc}"
+        row["error_message"] = f"{type(exc).__name__}: {exc}"
         return row
 
 
@@ -853,7 +854,7 @@ def run():
             elif row["status"] == "oom":
                 print(f"  {backend:18s} OOM")
             elif row["status"] == "error":
-                print(f"  {backend:18s} ERROR {row['flake']}")
+                print(f"  {backend:18s} ERROR {row['error_message']}")
             elif row["timing_mode"] == "timed":
                 print(
                     f"  {backend:18s} gpu={row['gpu_ms_median']:.3f} ms "
