@@ -46,5 +46,10 @@ results/*.log
 results/*.csv
 *.log
 
+# Raw Phase 2 benchmark output (unique per run; curated summaries go in docs/)
+benchmarks/results/*.csv
+benchmarks/results/*.json
+benchmarks/results/*.log
+
 # HuggingFace cache
 .cache/
