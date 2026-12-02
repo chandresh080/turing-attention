@@ -1,6 +1,8 @@
 # Technical Audit — Turing Attention (SM75 / Turing)
 
-**Status:** Checkpoint after Phase 1 (audit), before Phase 2 (baseline testing).  
+**Status:** Phase 1 audit complete. Phase 2 harness, tests and documentation are
+prepared; **T4 execution and measurement are still pending** (see the Phase 2
+addendum in §14 and [`BASELINE_RESULTS.md`](BASELINE_RESULTS.md)).  
 **Target hardware:** NVIDIA T4 (Turing, compute capability 7.5 / SM75), FP16 Tensor Cores.  
 **Scope:** Inference-only forward attention. No backward pass.
 
@@ -175,17 +177,36 @@ Softmax probabilities computed in FP32 (`__expf`), stored to `smem_P` as `__floa
 | `test_flash_wmma_qk_pv.py` | WMMA-QK+PV vs reference vs WMMA-QK; d=64 |
 | `test_api.py` | API validation; B=1,H=8,N=128,d=64 only |
 | `test_prefill_correctness.py` | Qwen2-0.5B end-to-end logits; requires GPU + model download |
+| `test_core_correctness.py` (Phase 2) | d=64/128, causal/non-causal, custom scale, non-contiguous, FP32 + SDPA references |
+| `test_irregular_lengths.py` (Phase 2) | Boundary lengths around the 32/64 tiles, both causal settings, d=64/128 |
+| `test_gqa_mqa.py` (Phase 2) | MHA/GQA/MQA semantics, indivisible heads, numeric parity, expansion memory |
+| `test_input_validation.py` (Phase 2) | CPU and GPU validation error paths |
+| `test_repeated_calls.py` (Phase 2) | Determinism, interleaved shapes, allocator growth |
+| `test_cuda_integration.py` (Phase 2) | Non-default stream, host blocking, CUDA graph capture |
 
 **Tolerance:** `atol=1e-2, rtol=1e-2` (matches FP16 attention tolerance target).
 
+**Execution status:** the Phase 2 files above are prepared but have not been run
+on a T4.  Only their CPU-executable paths have executed (see §14).
+
 ### 5.2 Gaps in Correctness Testing
 
-- No GQA/MQA correctness tests (`H_q != H_kv` never tested)
-- No non-contiguous tensor tests
-- No irregular sequence lengths (all N divisible by 32/64)
-- No repeated-call tests
-- No gradient/backward tests beyond NotImplementedError check
-- All tests require a GPU (`if not torch.cuda.is_available(): return`)
+- ~~No GQA/MQA correctness tests (`H_q != H_kv` never tested)~~ — Phase 2 tests
+  added (`test_gqa_mqa.py`); not yet executed on a T4.
+- ~~No non-contiguous tensor tests~~ — added to `test_core_correctness.py`;
+  not yet executed on a T4.
+- ~~No irregular sequence lengths~~ — added in `test_irregular_lengths.py`;
+  not yet executed on a T4.
+- ~~No repeated-call tests~~ — added in `test_repeated_calls.py`; not yet
+  executed on a T4.
+- No gradient/backward tests beyond the NotImplementedError check (by design:
+  inference only).
+- GPU-only tests previously returned silently; the Phase 2 suites skip
+  explicitly and record nothing when the kernel/GPU is unavailable.
+- Gaps that remain in the product code (not test coverage): K/V rank is used
+  before validation, no same-device check, no empty-shape rejection, and no
+  finiteness check on `scale`.  These are documented for Phase 3 and were not
+  changed.
 
 ---
 
@@ -239,6 +260,14 @@ No stream parameter anywhere in the call chain. Kernels launch on the default st
 5. **Python overhead included:** Timing measures Python→C++→CUDA launch overhead, not just kernel time.
 6. **Results directory gitignored** (`.gitignore:46`): No historical baseline exists.
 
+**Phase 2 response:** `benchmarks/benchmark_baseline.py` supersedes the old
+harness for baseline work.  It measures GPU-event time and end-to-end time
+separately, reports median/mean/stddev/p95, records peak allocated memory,
+verifies the SDPA backend actually selected on `sdpa_default`, records
+warmup/iterations per row, writes unique CSV+JSON runs with full environment
+metadata, and reports skipped/OOM workloads explicitly.  The older scripts are
+left in place.  The new harness has not been executed on a T4.
+
 ---
 
 ## 9. Ranked Performance Bottlenecks
@@ -276,7 +305,7 @@ No stream parameter anywhere in the call chain. Kernels launch on the default st
 | Phase | Focus | Status |
 |-------|-------|--------|
 | 1 | Audit and baseline (this document) | Complete |
-| 2 | Build reproducibility and correctness | Next milestone, not started |
+| 2 | Build reproducibility and correctness | Harness/tests/docs prepared; T4 execution pending |
 | 3 | Integration and architecture improvements | Planned |
 | 4 | CUDA kernel optimization | Planned |
 | 5 | Final benchmarking, documentation, evaluation | Planned |
@@ -302,7 +331,7 @@ No stream parameter anywhere in the call chain. Kernels launch on the default st
 | Phase | Files |
 |-------|-------|
 | 1 | None (audit only — this document) |
-| 2 | `src/kernels/flash_attention_forward.cu`, `src/bindings/pytorch_extension.cpp`, `tests/test_correctness.py`, `tests/test_api.py` |
+| 2 | `tests/_harness.py`, Phase 2 `tests/test_*.py`, `benchmarks/benchmark_baseline.py`, `docs/T4_SETUP.md`, `docs/BASELINE_RESULTS.md` (no kernel/API changes) |
 | 3 | `src/turing_attention/ops.py`, `src/kernels/flash_attention_forward.cu` |
 | 4 | `src/kernels/flash_attention_forward.cu` |
 | 5 | `benchmarks/*.py`, `DESIGN.md` |
@@ -310,3 +339,42 @@ No stream parameter anywhere in the call chain. Kernels launch on the default st
 ---
 
 **Verification key:** Verified directly from source code / Inferred from static analysis / Not yet verified (requires T4 hardware execution).
+
+---
+
+## 14. Phase 2 addendum — prepared artefacts, not yet executed
+
+This section records what Phase 2 added without changing any kernel or public
+API.  Full detail and the hardware checklist live in
+[`BASELINE_RESULTS.md`](BASELINE_RESULTS.md) and [`T4_SETUP.md`](T4_SETUP.md).
+
+### 14.1 What was verified on CPU execution
+
+- Python input validation: Q rank 3/5, unsupported head_dim, indivisible GQA
+  heads raise the documented exceptions.
+- GQA/MQA expansion: MHA is a no-op; `repeat_interleave` grouping maps query
+  head `h` to KV head `h // factor`; indivisible heads raise.
+- The benchmark harness exits cleanly without CUDA and writes a
+  `"status": "skipped_no_cuda"` JSON record rather than inventing timings.
+
+### 14.2 What remains hardware-dependent (`NOT MEASURED`)
+
+- Building the extension on a T4 and confirming `-arch=sm_75`.
+- Every kernel correctness case, irregular-length boundary, GQA/MQA numeric
+  case and repeated-call memory check.
+- Default-stream and `cudaDeviceSynchronize()` timing behaviour, non-default
+  stream ordering, host blocking and CUDA graph capture.
+- Actual SDPA backend selection on SM75.
+- All benchmark latency, TFLOPS and peak-memory figures.
+- Nsight Compute counters.
+
+### 14.3 Findings recorded, intentionally not fixed
+
+- Launchers use the legacy default stream and call `cudaDeviceSynchronize()`.
+- d=128 warps 1 and 3 execute PV work whose result is discarded.
+- GQA/MQA expands K/V to query-head width in Python before the launch.
+- K/V rank, same-device consistency and empty shapes are not validated before
+  the kernel/expansion path.
+- The naive CUDA backend materialises an FP32 `[B*H, N, N]` workspace.
+
+Phase 2 does not begin Phase 3 and does not optimise the kernels.
