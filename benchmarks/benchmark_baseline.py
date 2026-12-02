@@ -607,15 +607,32 @@ def write_results(rows, environment, args, matrix, status):
     json_path = unique_path(out_dir / f"baseline_{run_id}.json")
 
     if rows:
+        # Repeat the run-level metadata in every CSV row so a single row is
+        # self-describing when the CSV is sliced or copied out of context.
+        csv_metadata = {
+            "run_id": run_id,
+            "timestamp_utc": environment.get("timestamp_utc"),
+            "git_commit": environment.get("git_commit"),
+            "git_dirty": environment.get("git_dirty"),
+            "gpu": environment.get("gpu"),
+            "compute_capability": environment.get("compute_capability"),
+            "gpu_memory_mb": environment.get("gpu_memory_mb"),
+            "driver": environment.get("driver"),
+            "torch_cuda_runtime": environment.get("torch_cuda_runtime"),
+            "torch": environment.get("torch"),
+            "python": environment.get("python"),
+            "cuda_extension_available": environment.get("cuda_extension_available"),
+        }
+        csv_rows = [{**csv_metadata, **row} for row in rows]
         fieldnames = []
-        for row in rows:
+        for row in csv_rows:
             for key in row:
                 if key not in fieldnames:
                     fieldnames.append(key)
         with open(csv_path, "w", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=fieldnames)
             writer.writeheader()
-            writer.writerows(rows)
+            writer.writerows(csv_rows)
 
     document = {
         "schema_version": 1,
