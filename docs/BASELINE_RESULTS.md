@@ -31,7 +31,14 @@ Verification labels used below:
 | Build flags declared in `setup.py` | `-O3 -arch=sm_75 --use_fast_math -lineinfo` | Static analysis only |
 
 Because `nvcc` is unavailable, the extension could not be compiled here.  The
-tests that need the kernel are skipped, not passed.
+tests that need the kernel are skipped, not passed.  The declared flags are not
+the same as a verified build log; on the T4 host confirm the verbose `nvcc`
+invocation and the `sm_75` image with `cuobjdump --list-elf`.
+
+**Repository state at handoff:** working tree clean, based on the single
+`chore: establish Turing Attention repository` commit plus the Phase 2 commits
+listed in §13.  No kernel, launcher, stream, tile, shared-memory, GQA or public
+API code was changed in Phase 2.  Nothing was pushed.
 
 ---
 
@@ -353,3 +360,17 @@ Phase 3 work has begun.
 
 Existing kernels, launchers, stream handling, tile sizes, shared-memory layout,
 GQA implementation and Python API were **not modified** in Phase 2.
+
+Phase 2 commits, in order (subject lines; see `git log` for hashes):
+
+```text
+tests: add Phase 2 correctness and integration suites
+benchmark: add structured Phase 2 baseline harness
+docs: add T4 setup and baseline results
+benchmark: include run metadata in every CSV row
+docs: clarify profiling metrics and CSV metadata
+benchmark: avoid allocator churn in timed loop
+benchmark: document warmup scope and build-flag source
+```
+
+No pushes were made.

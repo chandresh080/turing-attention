@@ -150,6 +150,10 @@ def collect_environment():
             "nvcc": ["-O3", "-arch=sm_75", "--use_fast_math", "-lineinfo"],
             "cxx": ["-O3"],
         },
+        "build_flags_source": (
+            "setup.py; confirm the actual invocation in a verbose build log "
+            "and the sm_75 image with cuobjdump --list-elf"
+        ),
         "gpu": None,
         "compute_capability": None,
         "gpu_memory_mb": None,
@@ -675,7 +679,11 @@ def write_results(rows, environment, args, matrix, status):
                 "emitted CUDA kernel names and a heuristic label. The raw names "
                 "are authoritative; the label is not a substitute for them."
             ),
-            "warmup_and_iterations": "Recorded per row; warmup excluded from timing.",
+            "warmup_and_iterations": (
+                "Recorded per row; warmup excluded from timing. CUDA context "
+                "creation, extension import and first-call lazy initialisation "
+                "happen before the timed loop."
+            ),
             "skipped_workloads": (
                 "Rows with status=skipped include a policy_reason and are never "
                 "reported as completed."
